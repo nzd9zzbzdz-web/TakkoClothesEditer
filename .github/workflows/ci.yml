@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Cancel superseded runs for the same branch / PR, but never for master.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  build-and-test:
+    # WPF + WinForms + net10.0-windows: this cannot run on Linux.
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore TakkoClothesEditer.sln
+
+      # The app references CodeWalker.dll / CodeWalker.Core.dll by HintPath into
+      # packages\, which CodeWalker.Core produces via BaseOutputPath. Building the
+      # solution (not the app csproj) is what guarantees that ordering.
+      - name: Build solution
+        run: dotnet build TakkoClothesEditer.sln -c Debug --no-restore
+
+      # Only the unit tests run here. TakkoClothesEditer.Tests.Wpf drives the real UI
+      # through FlaUI and needs an interactive desktop session, so it is excluded.
+      - name: Unit tests
+        run: >
+          dotnet test TakkoClothesEditer.UnitTests/TakkoClothesEditer.UnitTests.csproj
+          -c Debug
+          --no-build
+          --logger "trx;LogFileName=unit-tests.trx"
+          --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results
+          path: TestResults/*.trx
+          if-no-files-found: ignore

@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "TakkoClothesEditer": {
+      "commandName": "Project",
+      "nativeDebugging": true
+    }
+  }
+}

@@ -1,51 +1,53 @@
-# grzyClothTool (WIP)
+# TakkoClothesEditer (WIP)
 
 **_Please be aware that this tool is still in a "WORK IN PROGRESS" state. It is likely that you will encounter bugs, missing features or functionality issues._**
 
-<p align="center">
-  <img src="https://github.com/grzybeek/grzyClothTool/assets/40837847/30c72912-8828-4fa8-a84f-6f27a1f8eb5f">
-</p>
+**TakkoClothesEditer** is a free tool to easily create and manage your GTA 5 / FiveM addon clothing packs.
 
-**grzyClothTool** is a free tool to easily create and manage your GTA5 addon clothing packs.
-Now you can do _almost_ everything you could do before with _other available tools_, but now without spending any money!
+> **This is a modified version of [grzyClothTool](https://github.com/grzybeek/grzyClothTool) by [grzybeek](https://github.com/grzybeek)**, renamed and developed independently. It is not affiliated with, endorsed by, or supported by the original project. Please do not send TakkoClothesEditer bug reports to the grzyClothTool project.
+>
+> Released under the **GNU General Public License v3** — see [LICENSE](LICENSE).
 
 ##
 
-# Why choose grzyClothTool?
+# Features
 
-- Exclusive features
-  - Easily preview your textures
-  - Easily preview ALL ped props
-  - You can preview multiple drawables at once
-  - See how much your hair will shrink under hair in 3D Previewer
-  - Check how much your heels require height in 3D Previewer
-  - You don't have to worry about 128 items limit in one addon, it automatically splits to multiple addons for you!
-- Open Source
-  - You don't need to be scared about running some weird obfuscated .exe files on your computer, that no one knows what they are doing in the background 😆
-  - It is free to use and will always be
+- Easily preview your textures
+- Easily preview ALL ped props
+- Preview multiple drawables at once
+- See how much your hair will shrink under hats in the 3D previewer
+- Check how much height your heels require in the 3D previewer
+- No need to worry about the per-addon drawable limit — it automatically splits into multiple addons for you
+- Builds resources for FiveM, alt:V and Singleplayer
+- Open source, so you are not running an obfuscated `.exe` that nobody can inspect
 
-# Mentions
+# Changes from upstream
 
-- **[dexyfex](https://github.com/dexyfex/CodeWalker)** - 3D Previewer wouldn't be possible without him and CodeWalker! [Support dexyfex on patreon](https://www.patreon.com/dexyfex)
-- [JagodaMods](https://discord.gg/jagoda) - A lot of motivation and ideas 💖
-- [ook](https://github.com/ook3d) - Fixes and contribution
+- Renamed throughout, with its own settings and project folders (existing grzyClothTool settings and recent projects are migrated automatically on first run)
+- The upstream project's network services are **disabled**: auto-update, Sentry crash reporting, session telemetry, and the patron/changelog panels. See `UPSTREAM_SERVICES_ENABLED` in [GlobalConstants.cs](TakkoClothesEditer/Constants/GlobalConstants.cs) — these point at infrastructure owned by the upstream author, and the auto-updater would have replaced this application with grzyClothTool
+- Generated resources no longer embed the upstream project's Discord invite
+- Continuous integration, save-file schema versioning, and golden-master coverage of the build output
 
-# Want to say thanks?
+# Credits
 
-- Click the **⭐ Star ⭐** button
-- Spread information about this tool everywhere!
+This tool would not exist without:
 
-# Donate
+- **[grzybeek](https://github.com/grzybeek)** — author of [grzyClothTool](https://github.com/grzybeek/grzyClothTool), which this project is derived from
+- **[dexyfex](https://github.com/dexyfex/CodeWalker)** — the 3D previewer and all GTA file-format handling come from CodeWalker. [Support dexyfex on Patreon](https://www.patreon.com/dexyfex)
+- [JagodaMods](https://discord.gg/jagoda) — motivation and ideas for the original project 💖
+- [ook](https://github.com/ook3d) — fixes and contributions to the original project
 
-- If you find this tool useful in your daily modding, please consider donating to support the development through [Sponsor](https://github.com/grzybeek/grzyClothTool?sponsor) button at the top of this page, so that I can continue to keep working on it.
+If you find the original project useful, please consider [sponsoring grzybeek](https://github.com/grzybeek/grzyClothTool?sponsor) or supporting them on [ko-fi](https://ko-fi.com/grzybeek).
 
-# Need support?
+# Building
 
-- Join [Discord](https://discord.gg/HCQutNhxWt), but because tool is still WIP, currently support is only for people that are supporting me on [ko-fi](https://ko-fi.com/grzybeek)
+Requires the **.NET 10 SDK** on Windows.
 
-# Screenshots
+```
+dotnet build TakkoClothesEditer.sln -c Debug
+dotnet test TakkoClothesEditer.UnitTests/TakkoClothesEditer.UnitTests.csproj
+```
 
-![image](https://github.com/grzybeek/grzyClothTool/assets/40837847/5f568406-84cf-4050-aa4f-9dbd94066fca)
-![image](https://github.com/grzybeek/grzyClothTool/assets/40837847/773b83ae-3609-4dbb-8cd2-c82ff67a00eb)
-![image](https://github.com/grzybeek/grzyClothTool/assets/40837847/77bb0ff0-bd55-4895-846b-216cc9ce2349)
-![image](https://github.com/grzybeek/grzyClothTool/assets/40837847/48ca84a6-1767-4a1c-b0a7-da8b51f8d2cd)
+Build the **solution**, not the app project directly — `TakkoClothesEditer.csproj` references `CodeWalker.dll` by path into `packages\`, which the CodeWalker projects produce. The solution declares that ordering; the app project alone does not.
+
+The 3D preview needs a valid GTA V installation, configured in Settings.
