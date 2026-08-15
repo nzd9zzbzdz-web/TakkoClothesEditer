@@ -195,24 +195,66 @@ namespace TakkoClothesEditer.Controls
             PlaceholderText.Visibility = Visibility.Collapsed;
         }
 
+        /// <summary>
+        /// Grace period allowed for a clean shutdown before the renderer is assumed to be stuck.
+        /// </summary>
+        private static readonly TimeSpan ShutdownGracePeriod = TimeSpan.FromSeconds(3);
+
         public void ClosePreview()
         {
-            if (_customPedsForm != null)
-            {
-                try
-                {
-                    _customPedsForm = null;
-                    _isInitialized = false;
-                    Environment.Exit(0);
-                }
-                catch (Exception ex)
-                {
-                    LogHelper.Log($"Error closing preview: {ex.Message}", Views.LogType.Error);
+            var form = _customPedsForm;
 
-                    _customPedsForm = null;
-                    _isInitialized = false;
+            _customPedsForm = null;
+            _isInitialized = false;
+
+            if (form == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!form.IsDisposed)
+                {
+                    form.Dispose();
                 }
             }
+            catch (Exception ex)
+            {
+                LogHelper.Log($"Error closing preview: {ex.Message}", Views.LogType.Error);
+            }
+
+            ScheduleForcedExitFallback();
+        }
+
+        /// <summary>
+        /// Force-exits the process if it is still alive once the grace period elapses.
+        /// </summary>
+        /// <remarks>
+        /// This replaces an unconditional <c>Environment.Exit(0)</c> that ran the moment the
+        /// window closed. That killed the process immediately, so the <c>LogHelper.Close()</c> on
+        /// the very next line of the caller never ran, and any in-flight autosave was truncated
+        /// mid-write. The hard exit is still needed as a backstop: the CodeWalker renderer owns a
+        /// foreground thread that does not reliably stop when its form is disposed, which would
+        /// otherwise leave the process running invisibly after the user closed the window.
+        /// <para>
+        /// The watchdog thread is a background thread, so if shutdown does complete cleanly the
+        /// runtime tears it down and this never fires.
+        /// </para>
+        /// </remarks>
+        private static void ScheduleForcedExitFallback()
+        {
+            var watchdog = new Thread(() =>
+            {
+                Thread.Sleep(ShutdownGracePeriod);
+                Environment.Exit(0);
+            })
+            {
+                IsBackground = true,
+                Name = "PreviewShutdownWatchdog"
+            };
+
+            watchdog.Start();
         }
 
         public void SetPedModel(string pedModel)

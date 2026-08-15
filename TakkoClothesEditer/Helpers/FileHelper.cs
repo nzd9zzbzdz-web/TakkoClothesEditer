@@ -283,8 +283,7 @@ public static class FileHelper
         var matchingTextures = FindMatchingTextures(filePath, name, isProp, useFolderCache);
 
         var drawableGuid = Guid.NewGuid();
-        var drawableRaceSuffix = Path.GetFileNameWithoutExtension(filePath)[^1..];
-        var drawableHasSkin = drawableRaceSuffix == "r";
+        var drawableHasSkin = HasSkinSuffix(filePath);
 
         string drawablePath;
         bool isExternal = MainWindow.AddonManager.IsExternalProject;
@@ -502,6 +501,35 @@ public static class FileHelper
 
             return resolvedTypes;
         });
+    }
+
+    /// <summary>
+    /// Matches the trailing <c>_r</c> that marks a drawable as skin-aware (its texture is tinted
+    /// by the ped's skin tone) as opposed to <c>_u</c> for a fixed texture.
+    /// </summary>
+    private static readonly Regex SkinSuffixRegex = new(@"_r$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Determines whether a drawable file name declares itself skin-aware.
+    /// </summary>
+    /// <remarks>
+    /// This used to test only the final character for <c>r</c>, which quietly matched any file
+    /// whose name simply ends in that letter - sweater.ydd, blazer.ydd, jumper.ydd. A false
+    /// positive here is not cosmetic: it changes the drawable's build name from <c>_u</c> to
+    /// <c>_r</c>, renames every one of its textures from <c>uni</c> to <c>whi</c>, and flips the
+    /// propMask written into the .ymt, so the item renders with the wrong skin handling in game.
+    /// Names carrying neither suffix are treated as not skin-aware, matching the previous default.
+    /// </remarks>
+    public static bool HasSkinSuffix(string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath))
+        {
+            return false;
+        }
+
+        var fileName = Path.GetFileNameWithoutExtension(filePath);
+
+        return !string.IsNullOrEmpty(fileName) && SkinSuffixRegex.IsMatch(fileName);
     }
 
     public static int? GetDrawableNumberFromFileName(string fileName)

@@ -664,14 +664,27 @@ namespace TakkoClothesEditer
 
         private static void TempFoldersCleanup()
         {
-            // At the start of app we can remove temp folders from previous session
-
+            // At the start of app we can remove temp folders from previous session.
+            // This runs from the constructor, so an unhandled failure here takes the whole
+            // application down before a window is ever shown. A leftover temp folder is a
+            // housekeeping concern, not a reason to refuse to start: a file left locked by a
+            // crashed previous session, an antivirus scan holding a handle, or a read-only
+            // attribute are all enough to throw here.
             foreach (var tempName in TempFoldersNames.Values)
             {
                 var tempPath = Path.Combine(Path.GetTempPath(), tempName);
-                if (Directory.Exists(tempPath))
+
+                try
                 {
-                    Directory.Delete(tempPath, true);
+                    if (Directory.Exists(tempPath))
+                    {
+                        Directory.Delete(tempPath, true);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // LogHelper is not initialised yet at this point in construction.
+                    Console.WriteLine($"Could not clean temp folder '{tempPath}': {ex.Message}");
                 }
             }
         }
