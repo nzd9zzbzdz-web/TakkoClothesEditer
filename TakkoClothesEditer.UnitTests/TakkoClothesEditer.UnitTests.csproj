@@ -27,6 +27,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Needed to assert on real YTD contents. The app references this by HintPath rather than
+         ProjectReference, so it does not flow through transitively at compile time. -->
+    <Reference Include="CodeWalker.Core">
+      <HintPath>..\packages\CodeWalker.Core.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Golden-master baselines are read from next to the test assembly at run time. -->
     <Content Include="Build\Baselines\*.manifest.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
