@@ -5,6 +5,7 @@ stream/[female]/feet/mp_f_freemode_01_goldenmaster^feet_000_u.ydd  sha256=290bb5
 stream/[female]/feet/mp_f_freemode_01_goldenmaster^feet_diff_000_a_uni.ytd  sha256=a661ddd544eba5dc  bytes=512
 stream/[female]/winter/jackets/jbib/mp_f_freemode_01_goldenmaster^jbib_000_u.ydd  sha256=70f57797b18702b8  bytes=512
 stream/[female]/winter/jackets/jbib/mp_f_freemode_01_goldenmaster^jbib_diff_000_a_uni.ytd  sha256=f0b37ff5d6467454  bytes=512
+stream/[female]/winter/jackets/jbib/mp_f_freemode_01_goldenmaster^jbib_diff_000_b_uni.ytd  sha256=b5210a06802ed978  bytes=248
 stream/[male]/p_head/mp_m_freemode_01_p_goldenmaster^p_head_000.ydd  sha256=aa9169103c51756e  bytes=512
 stream/[male]/p_head/mp_m_freemode_01_p_goldenmaster^p_head_diff_000_a.ytd  sha256=52c54495d2777e3c  bytes=512
 stream/[male]/uppr/mp_m_freemode_01_goldenmaster^uppr_000_u.ydd  sha256=f30451e298a95a83  bytes=512
@@ -14,5 +15,5 @@ stream/[male]/uppr/mp_m_freemode_01_goldenmaster^uppr_diff_000_b_uni.ytd  sha256
 stream/[male]/uppr/mp_m_freemode_01_goldenmaster^uppr_diff_001_a_whi.ytd  sha256=f7aee988ca8ba26c  bytes=512
 stream/mp_creaturemetadata_f_goldenmaster.ymt  sha256=618a42580e6d080a  bytes=346
 stream/mp_creaturemetadata_m_goldenmaster.ymt  sha256=9d4416f8223e2ab1  bytes=500
-stream/mp_f_freemode_01_goldenmaster.ymt  sha256=4bbb89d5abdb46a4  bytes=1119
+stream/mp_f_freemode_01_goldenmaster.ymt  sha256=5782d7564c36f42d  bytes=1118
 stream/mp_m_freemode_01_goldenmaster.ymt  sha256=19a5d6f449c34fcb  bytes=1162

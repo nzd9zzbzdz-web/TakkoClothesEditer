@@ -1,9 +1,9 @@
 ﻿using CodeWalker.GameFiles;
-using CodeWalker.GameFiles;
 using CodeWalker.Utils;
 using TakkoClothesEditer.Constants;
 using TakkoClothesEditer.Models;
 using TakkoClothesEditer.Models.Drawable;
+using TakkoClothesEditer.Models.Texture;
 using TakkoClothesEditer.Views;
 using System;
 using System.Collections.Generic;
@@ -49,6 +49,17 @@ public class BuildResourceHelper
         _buildTempFolderPath = Path.Combine(buildParentDir, "buildtemp");
         Directory.CreateDirectory(_buildTempFolderPath);
     }
+
+    /// <summary>
+    /// Supplies the timestamp stamped into the singleplayer <c>setup2.xml</c>.
+    /// </summary>
+    /// <remarks>
+    /// Overridable so a build can be made reproducible. This is the only non-deterministic input
+    /// to the output, and without a seam the singleplayer <c>dlc.rpf</c> - a single binary archive
+    /// containing that XML - hashes differently on every run and cannot be golden-mastered.
+    /// Production leaves this at the default.
+    /// </remarks>
+    internal static Func<DateTimeOffset> BuildTimestampProvider { get; set; } = () => DateTimeOffset.UtcNow;
 
     public void SetAddon(Addon addon)
     {
@@ -127,38 +138,15 @@ public class BuildResourceHelper
 
                 foreach (var t in d.Textures)
                 {
+                    var txtBytes = await PrepareTextureYtdAsync(t, d.Name);
+                    if (txtBytes == null)
+                    {
+                        continue;
+                    }
+
                     var buildName = RemoveInvalidChars(t.GetBuildName());
                     var finalTexPath = Path.Combine(folderPath, $"{prefix}{buildName}.ytd");
-
-                    byte[]? txtBytes = null;
-                    if (t.IsOptimizedDuringBuild)
-                    {
-                        txtBytes = await ImgHelper.Optimize(t);
-                        if (txtBytes == null)
-                        {
-                            LogHelper.Log($"Skipping corrupted texture: {t.DisplayName}", LogType.Warning);
-                            continue;
-                        }
-                        fileOperations.Add(File.WriteAllBytesAsync(finalTexPath, txtBytes));
-                    }
-                    else
-                    {
-                        if(t.Extension != ".ytd")
-                        {
-                            txtBytes = await ImgHelper.Optimize(t, true);
-                            if (txtBytes == null)
-                            {
-                                LogHelper.Log($"Skipping corrupted texture: {t.DisplayName}", LogType.Warning);
-                                continue;
-                            }
-                        } 
-                        else
-                        {
-                            txtBytes = await FileHelper.ReadAllBytesAsync(t.FullFilePath);
-                        }
-
-                        fileOperations.Add(File.WriteAllBytesAsync(finalTexPath, txtBytes));
-                    }
+                    fileOperations.Add(File.WriteAllBytesAsync(finalTexPath, txtBytes));
                 }
             }
         }
@@ -391,23 +379,15 @@ public class BuildResourceHelper
 
                 foreach(var t in d.Textures)
                 {
-                    var buildName = RemoveInvalidChars(t.GetBuildName());
-                    var finalTexPath = Path.Combine(folderPath, $"{buildName}{Path.GetExtension(t.FullFilePath)}");
-
-                    if (t.IsOptimizedDuringBuild)
+                    var txtBytes = await PrepareTextureYtdAsync(t, d.Name);
+                    if (txtBytes == null)
                     {
-                        var optimizedBytes = await ImgHelper.Optimize(t);
-                        if (optimizedBytes == null)
-                        {
-                            LogHelper.Log($"Skipping corrupted texture: {t.DisplayName}", LogType.Warning);
-                            continue;
-                        }
-                        fileOperations.Add(File.WriteAllBytesAsync(finalTexPath, optimizedBytes));
-                    } 
-                    else
-                    {
-                        fileOperations.Add(FileHelper.CopyAsync(t.FullFilePath, finalTexPath));
+                        continue;
                     }
+
+                    var buildName = RemoveInvalidChars(t.GetBuildName());
+                    var finalTexPath = Path.Combine(folderPath, $"{buildName}.ytd");
+                    fileOperations.Add(File.WriteAllBytesAsync(finalTexPath, txtBytes));
                 }
             }
         }
@@ -672,7 +652,7 @@ public class BuildResourceHelper
 
     private void BuildSetupXml(RpfDirectoryEntry dir)
     {
-        var timestamp = DateTimeOffset.UtcNow.ToString("dd/MM/yyyy HH:mm:ss");
+        var timestamp = BuildTimestampProvider().ToString("dd/MM/yyyy HH:mm:ss");
 
         StringBuilder sb = new();
         sb.AppendLine($"<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
@@ -744,23 +724,14 @@ public class BuildResourceHelper
 
                 foreach (var t in d.Textures)
                 {
-                    var displayName = RemoveInvalidChars(t.GetBuildName());
+                    var txtBytes = await PrepareTextureYtdAsync(t, d.Name);
+                    if (txtBytes == null)
+                    {
+                        continue;
+                    }
 
-                    if (t.IsOptimizedDuringBuild)
-                    {
-                        var optimizedBytes = await ImgHelper.Optimize(t);
-                        if (optimizedBytes == null)
-                        {
-                            LogHelper.Log($"Skipping corrupted texture: {t.DisplayName}", LogType.Warning);
-                            continue;
-                        }
-                        RpfFile.CreateFile(folder, $"{displayName}{Path.GetExtension(t.FullFilePath)}", optimizedBytes);
-                    }
-                    else
-                    {
-                        var texBytes = File.ReadAllBytes(t.FullFilePath);
-                        RpfFile.CreateFile(folder, $"{displayName}{Path.GetExtension(t.FullFilePath)}", texBytes);
-                    }
+                    var displayName = RemoveInvalidChars(t.GetBuildName());
+                    RpfFile.CreateFile(folder, $"{displayName}.ytd", txtBytes);
                 }
             }
         }
@@ -1481,6 +1452,50 @@ public class BuildResourceHelper
         // Task.WhenEach never throws, so faults have to be observed explicitly. A build that
         // could not write its files must fail loudly rather than report success.
         await Task.WhenAll(fileOperations);
+    }
+
+    /// <summary>
+    /// Produces the YTD bytes to ship for a texture, whatever format the user imported it in.
+    /// Returns null if the source image is corrupt, in which case it has already been logged.
+    /// </summary>
+    /// <remarks>
+    /// The game only loads .ytd, so every source has to end up wrapped in one. The three builders
+    /// each open-coded this and only the FiveM one got it right:
+    /// <list type="bullet">
+    /// <item>alt:V named the output after the <i>source</i> file's extension and, when the texture
+    /// was not marked for optimization, copied the source across untouched - so an imported .png
+    /// was shipped as a raw PNG named .png;</item>
+    /// <item>singleplayer likewise took the extension from the source, so an optimized texture had
+    /// correct YTD bytes written under a .png name inside the archive.</item>
+    /// </list>
+    /// Either way the resource builds without complaint and the affected items render untextured
+    /// in game, which is a hard failure to trace back to the tool.
+    /// </remarks>
+    private static async Task<byte[]?> PrepareTextureYtdAsync(GTexture texture, string drawableName)
+    {
+        byte[]? bytes;
+
+        if (texture.IsOptimizedDuringBuild)
+        {
+            bytes = await ImgHelper.Optimize(texture);
+        }
+        else if (!string.Equals(texture.Extension, ".ytd", StringComparison.OrdinalIgnoreCase))
+        {
+            // Wrap the image in a YTD without resizing or recompressing it: the user did not ask
+            // for optimization, only for a format the game can load.
+            bytes = await ImgHelper.Optimize(texture, shouldSkipOptimization: true);
+        }
+        else
+        {
+            bytes = await FileHelper.ReadAllBytesAsync(texture.FullFilePath);
+        }
+
+        if (bytes == null)
+        {
+            LogHelper.Log($"Skipping corrupted texture '{texture.DisplayName}' in drawable '{drawableName}'", LogType.Warning);
+        }
+
+        return bytes;
     }
 
     private static string RemoveInvalidChars(string input)
