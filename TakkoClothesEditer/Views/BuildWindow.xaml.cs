@@ -2,6 +2,7 @@
 using TakkoClothesEditer.Helpers;
 using TakkoClothesEditer.Models;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -125,7 +126,85 @@ namespace TakkoClothesEditer.Views
             }
         }
 
+        /// <summary>A category of problems, formatted for display in the pre-build report.</summary>
+        public sealed record ValidationGroup(string Header, string HeaderBrush, List<string> Lines);
+
+        private BuildValidationReport _validationReport = new([]);
+
+        public bool HasValidationIssues => _validationReport.HasIssues;
+
+        public string ValidationSummary => _validationReport.Summary;
+
+        public List<ValidationGroup> ValidationGroups { get; private set; } = [];
+
         public string BuildPath { get; set; } = GetDefaultBuildPath();
+
+        /// <summary>
+        /// Runs the project checks and reformats them for display.
+        /// </summary>
+        /// <remarks>
+        /// Deliberately does not disable the Build button when problems are found. Some of these
+        /// are legitimate - a modeller may know a polygon count is fine - and a tool that refuses
+        /// to build teaches people to avoid the check rather than read it. Errors instead require
+        /// one explicit confirmation.
+        /// </remarks>
+        private void RefreshValidationReport()
+        {
+            _validationReport = BuildValidator.Validate(MainWindow.AddonManager?.Addons);
+
+            ValidationGroups = [.. _validationReport.ByCategory.Select(group =>
+            {
+                var isError = group.Any(issue => issue.Severity == BuildIssueSeverity.Error);
+
+                // Cap each category: a project with a systemic problem can produce hundreds of
+                // identical lines, which buries every other category rather than informing anyone.
+                const int maxLinesPerCategory = 8;
+                var lines = group
+                    .Take(maxLinesPerCategory)
+                    .Select(issue => $"{issue.DrawableName} ({issue.AddonName}): {issue.Detail}")
+                    .ToList();
+
+                var hidden = group.Count() - lines.Count;
+                if (hidden > 0)
+                {
+                    lines.Add($"...and {hidden} more");
+                }
+
+                return new ValidationGroup(
+                    $"{group.Key} - {group.Count()}",
+                    isError ? "#dc2626" : "#d97706",
+                    lines);
+            })];
+
+            OnPropertyChanged(nameof(HasValidationIssues));
+            OnPropertyChanged(nameof(ValidationSummary));
+            OnPropertyChanged(nameof(ValidationGroups));
+        }
+
+        /// <summary>
+        /// Asks the user to confirm a build that is known to produce a broken resource. Returns
+        /// false if they choose to fix the problems first.
+        /// </summary>
+        private bool ConfirmBuildDespiteErrors()
+        {
+            if (!_validationReport.HasErrors)
+            {
+                return true;
+            }
+
+            var message =
+                $"{_validationReport.ErrorCount} problem(s) will produce a resource that does not work correctly in game.\n\n" +
+                "Missing files are skipped, and drawables without textures cannot be selected.\n\n" +
+                "Build anyway?";
+
+            var result = CustomMessageBox.Show(
+                message,
+                "Problems found",
+                CustomMessageBoxButtons.YesNo,
+                CustomMessageBoxIcon.Warning);
+
+            return result == CustomMessageBoxResult.Yes;
+        }
 
         private static string GetDefaultBuildPath()
         {
@@ -155,6 +234,7 @@ namespace TakkoClothesEditer.Views
             split_addons.IsEnabled = MainWindow.AddonManager.Addons.Count > 1;
 
             RefreshBuildState();
+            RefreshValidationReport();
         }
 
         private void RefreshBuildState()
@@ -229,6 +309,14 @@ namespace TakkoClothesEditer.Views
             if (string.IsNullOrEmpty(ProjectName) || string.IsNullOrEmpty(BuildPath))
             {
                 CustomMessageBox.Show("Please fill in all fields. Make sure a project is loaded.", "Error", CustomMessageBoxButtons.OKOnly);
+                return;
+            }
+
+            // Re-checked here rather than trusting the report from when the window opened: files
+            // can be moved or deleted while it is sitting there.
+            RefreshValidationReport();
+            if (!ConfirmBuildDespiteErrors())
+            {
                 return;
             }
 

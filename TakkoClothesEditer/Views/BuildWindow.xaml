@@ -5,6 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:TakkoClothesEditer.Views"
         xmlns:c="clr-namespace:TakkoClothesEditer.Controls"
+        xmlns:icons="clr-namespace:Material.Icons.WPF;assembly=Material.Icons.WPF"
         mc:Ignorable="d"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
@@ -78,6 +79,58 @@
                 Foreground="{DynamicResource Brush900}"
                 Margin="15,5,15,0"
                 Visibility="{Binding IsWarningVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
+            <!-- Pre-build report. Every check here already existed behind a warning icon in the
+                 drawable list; the only thing that was missing was a point at which they are seen
+                 together, before spending a round trip into the game to discover them. -->
+            <Border Margin="15,10,15,0"
+                    CornerRadius="6"
+                    BorderThickness="1"
+                    Padding="10,8"
+                    Background="{DynamicResource Brush100}"
+                    BorderBrush="{DynamicResource Brush300}"
+                    Visibility="{Binding HasValidationIssues, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <icons:MaterialIcon Kind="ClipboardAlertOutline"
+                                            Width="18" Height="18"
+                                            Foreground="{DynamicResource Brush700}"
+                                            Margin="0,0,6,0"
+                                            VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ValidationSummary}"
+                                   FontWeight="SemiBold"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource Brush900}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding ValidationGroups}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,6">
+                                        <TextBlock Text="{Binding Header}"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{Binding HeaderBrush}" />
+                                        <ItemsControl ItemsSource="{Binding Lines}" Margin="10,2,0,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}"
+                                                               FontSize="11"
+                                                               TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource Brush700}"
+                                                               Margin="0,0,0,1" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
         </StackPanel>
 
         <Grid Grid.Row="1" Margin="15,5,15,5" >
