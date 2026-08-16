@@ -3,10 +3,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:TakkoClothesEditer.Controls"
              xmlns:icons="clr-namespace:Material.Icons.WPF;assembly=Material.Icons.WPF"
+             xmlns:converters="clr-namespace:TakkoClothesEditer.Converters"
              ClipToBounds="False"
              x:Name="MyModernLabelComboBox">
 
     <UserControl.Resources>
+        <!-- Display-only: the bound item stays the raw game identifier, so SelectedItem is still
+             what Enum.Parse and the file-name matching expect. -->
+        <converters:GameTermLabelConverter x:Key="GameTermLabelConverter" />
+        <converters:GameTermDescriptionConverter x:Key="GameTermDescriptionConverter" />
+
         <ControlTemplate x:Key="ToggleButtonTemplate" TargetType="ToggleButton">
             <Border
                 BorderBrush="{TemplateBinding BorderBrush}"
@@ -24,11 +30,16 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <CheckBox IsEnabled="False" IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center" Grid.Column="0" />
-                <TextBlock Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="5,0,0,2" Grid.Column="1" />
+                <TextBlock Text="{Binding Text, Converter={StaticResource GameTermLabelConverter}, Mode=OneWay}"
+                           ToolTip="{Binding Text, Converter={StaticResource GameTermDescriptionConverter}, Mode=OneWay}"
+                           VerticalAlignment="Center" Margin="5,0,0,2" Grid.Column="1" />
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="SingleSelectTemplate">
-            <TextBlock Text="{Binding}" VerticalAlignment="Center" Margin="5,0,0,0"/>
+            <TextBlock Text="{Binding Converter={StaticResource GameTermLabelConverter}}"
+                       ToolTip="{Binding Converter={StaticResource GameTermDescriptionConverter}}"
+                       VerticalAlignment="Center"
+                       Margin="5,0,0,0"/>
         </DataTemplate>
     </UserControl.Resources>
 
