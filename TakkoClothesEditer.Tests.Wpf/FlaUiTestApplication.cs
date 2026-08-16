@@ -2,6 +2,7 @@ using System.ComponentModel;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
 using FlaUI.Core.Input;
+using FlaUI.Core.WindowsAPI;
 using FlaUI.UIA3;
 using FlaUiWindow = FlaUI.Core.AutomationElements.Window;
 
@@ -141,12 +142,85 @@ public sealed class FlaUiTestApplication : IDisposable
         InvokeElement(WaitForElementByName(name));
     }
 
-    public void NavigateHome()
+    /// <summary>
+    /// Returns the application to the home screen via Project -> Back to home screen.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This is called from the constructor of every test sharing an application instance, so when
+    /// it is unreliable it fails tests that have nothing to do with what it is exercising - which
+    /// is what made this suite look randomly broken.
+    /// </para>
+    /// <para>
+    /// Two things were wrong. Opening the top-level menu went through the Invoke pattern, but a
+    /// WPF MenuItem that owns a submenu opens through ExpandCollapse; Invoke selects it without
+    /// reliably expanding it, so the child item was frequently never added to the automation tree.
+    /// And a WPF popup is created lazily, so even once expanded the child appears a beat later.
+    /// The whole sequence is therefore retried rather than assumed.
+    /// </para>
+    /// </remarks>
+    public void NavigateHome(int attempts = 3)
     {
-        // Use Project menu → Back to home screen
-        ClickByName("Project");
-        ClickByName("Back to home screen");
-        WaitForElementByName("Create new project");
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                OpenMenu("Project");
+                ClickByName("Back to home screen");
+                WaitForElementByName("Create new project");
+                return;
+            }
+            catch (TimeoutException) when (attempt < attempts)
+            {
+                // Dismiss a half-open menu so the retry starts from a known state.
+                TrySendEscape();
+                Thread.Sleep(250);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Opens a top-level menu, preferring ExpandCollapse over Invoke, and waits for its popup to
+    /// actually materialise before returning.
+    /// </summary>
+    private void OpenMenu(string name, int timeoutSeconds = 10)
+    {
+        var menu = WaitForElementByName(name, timeoutSeconds);
+        var expandCollapse = menu.Patterns.ExpandCollapse.PatternOrDefault;
+
+        if (expandCollapse is not null)
+        {
+            expandCollapse.Expand();
+
+            var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+            while (!App.HasExited && DateTime.UtcNow < deadline)
+            {
+                if (expandCollapse.ExpandCollapseState.ValueOrDefault == ExpandCollapseState.Expanded)
+                {
+                    // Expanded is reported before the popup's children are attached.
+                    Thread.Sleep(150);
+                    return;
+                }
+
+                Thread.Sleep(100);
+            }
+        }
+
+        InvokeElement(menu);
+        Thread.Sleep(150);
+    }
+
+    private void TrySendEscape()
+    {
+        try
+        {
+            App.GetMainWindow(Automation)?.Focus();
+            Keyboard.Press(VirtualKeyShort.ESCAPE);
+        }
+        catch
+        {
+            // Best effort: if the key cannot be sent the retry simply starts from wherever it is.
+        }
     }
 
     public void ClickByAutomationId(string automationId)
