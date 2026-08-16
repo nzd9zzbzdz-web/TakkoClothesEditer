@@ -22,15 +22,30 @@ namespace TakkoClothesEditer.Views
         public string ProjectName
         {
             get => _projectName;
-            set 
-            { 
-                _projectName = value; 
+            set
+            {
+                _projectName = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsValid));
+                OnPropertyChanged(nameof(ValidationMessage));
+                OnPropertyChanged(nameof(ShowValidationMessage));
                 OnPropertyChanged(nameof(ProjectExistsWarning));
                 OnPropertyChanged(nameof(ShowProjectExistsWarning));
             }
         }
+
+        /// <summary>The rule, shown permanently under the field so it is known before typing.</summary>
+        public static string ProjectNameRule => ProjectNameValidator.RuleDescription;
+
+        /// <summary>What is currently wrong with the entered name, if anything.</summary>
+        public string ValidationMessage => ProjectNameValidator.Validate(ProjectName);
+
+        /// <summary>
+        /// Suppressed while the field is still empty: telling someone their name is too short
+        /// before they have typed anything is noise, not help.
+        /// </summary>
+        public bool ShowValidationMessage =>
+            !string.IsNullOrEmpty(ProjectName) && ValidationMessage != null;
         public string ProjectExistsWarning =>
             $"A project named \"{ProjectName}\" already exists. Continuing will overwrite it.";
 
@@ -93,8 +108,7 @@ namespace TakkoClothesEditer.Views
             }
         }
 
-        public bool IsValid => !string.IsNullOrWhiteSpace(ProjectName) && 
-                               ProjectName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+        public bool IsValid => ProjectNameValidator.IsValid(ProjectName);
 
         public bool Confirmed { get; private set; }
 
@@ -127,7 +141,10 @@ namespace TakkoClothesEditer.Views
                 Owner = owner,
                 DialogTitle = "Open Existing Addon",
                 ConfirmButtonText = "Open",
-                ProjectName = suggestedName,
+                // Derived from the .meta file name, which routinely contains characters the rule
+                // rejects. Offering "my_cool_pack" beats pre-filling a name the Open button then
+                // refuses to accept.
+                ProjectName = ProjectNameValidator.Sanitize(suggestedName),
                 IsSelfContained = false,
                 ShowDrawableCount = true,
                 DrawableCountMessage = metaFileCount > 1 

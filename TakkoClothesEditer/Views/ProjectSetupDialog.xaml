@@ -124,7 +124,37 @@
                      Foreground="{DynamicResource Brush950}"
                      BorderBrush="{DynamicResource Brush300}"
                      BorderThickness="1"/>
-            
+
+            <!-- The rule is stated up front rather than only on rejection: the constraint comes
+                 from the generated .meta/.ymt, so it cannot be relaxed, and discovering it by
+                 trial and error is needless friction. -->
+            <TextBlock Text="{Binding ProjectNameRule, Mode=OneTime}"
+                       FontSize="11"
+                       Foreground="{DynamicResource Brush500}"
+                       Margin="0,6,0,0"
+                       TextWrapping="Wrap"/>
+
+            <Border Background="#fee2e2"
+                    BorderBrush="#fca5a5"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="8,6"
+                    Margin="0,8,0,0"
+                    Visibility="{Binding ShowValidationMessage, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <StackPanel Orientation="Horizontal">
+                    <icons:MaterialIcon Kind="AlertCircleOutline"
+                                       Width="16" Height="16"
+                                       Foreground="#dc2626"
+                                       Margin="0,0,6,0"
+                                       VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding ValidationMessage}"
+                               FontSize="12"
+                               Foreground="#991b1b"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
             <Border Background="#fef3c7"
                     BorderBrush="#fcd34d"
                     BorderThickness="1"

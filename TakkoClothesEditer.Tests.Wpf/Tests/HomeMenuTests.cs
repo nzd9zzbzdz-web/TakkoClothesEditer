@@ -56,10 +56,26 @@ public class HomeMenuTests : IClassFixture<SharedAppFixture>
         _fixture.App.BeginInvokeByAutomationId("Create new project");
         _fixture.App.WaitForWindowByName(DialogWindowTitle);
 
-        _fixture.App.TypeTextByAutomationId("ProjectNameTextBox", "TestProject");
+        _fixture.App.TypeTextByAutomationId("ProjectNameTextBox", "test_project");
 
         var confirmButton = _fixture.App.WaitForElementByAutomationId("ConfirmButton");
         Assert.True(confirmButton.Properties.IsEnabled.ValueOrDefault);
+    }
+
+    [Fact]
+    public void CreateNewProject_ConfirmButtonStaysDisabledForANameTheBuildWouldReject()
+    {
+        // The create dialog used to accept any name that was legal as a folder, while the build
+        // window separately demanded lowercase letters, digits and underscores. A project could
+        // be created as "My Cool Pack" and only rejected later, at build time, with no way to
+        // rename it. Both now share one rule, enforced at the point of entry.
+        _fixture.App.BeginInvokeByAutomationId("Create new project");
+        _fixture.App.WaitForWindowByName(DialogWindowTitle);
+
+        _fixture.App.TypeTextByAutomationId("ProjectNameTextBox", "My Cool Pack");
+
+        var confirmButton = _fixture.App.WaitForElementByAutomationId("ConfirmButton");
+        Assert.False(confirmButton.Properties.IsEnabled.ValueOrDefault);
     }
 
     [Fact]
@@ -79,7 +95,7 @@ public class HomeMenuTests : IClassFixture<SharedAppFixture>
         _fixture.App.BeginInvokeByAutomationId("Create new project");
         _fixture.App.WaitForWindowByName(DialogWindowTitle);
 
-        _fixture.App.TypeTextByAutomationId("ProjectNameTextBox", UniqueProjectName("MyNewProject"));
+        _fixture.App.TypeTextByAutomationId("ProjectNameTextBox", UniqueProjectName("my_new_project"));
         _fixture.App.ClickByName("Create");
 
         Assert.NotNull(_fixture.App.WaitForElementByName("ADD DRAWABLES"));
@@ -91,7 +107,7 @@ public class HomeMenuTests : IClassFixture<SharedAppFixture>
         _fixture.App.BeginInvokeByAutomationId("Create new project");
         _fixture.App.WaitForWindowByName(DialogWindowTitle);
 
-        _fixture.App.TypeTextByAutomationId("ProjectNameTextBox", UniqueProjectName("MyExternalProject"));
+        _fixture.App.TypeTextByAutomationId("ProjectNameTextBox", UniqueProjectName("my_external_project"));
 
         FlaUiTestApplication.InvokeElement(_fixture.App.WaitForElementByName("External"));
 
@@ -105,7 +121,7 @@ public class HomeMenuTests : IClassFixture<SharedAppFixture>
     {
         _fixture.App.BeginInvokeByAutomationId("Create new project");
         _fixture.App.WaitForWindowByName(DialogWindowTitle);
-        _fixture.App.TypeTextByAutomationId("ProjectNameTextBox", UniqueProjectName("DrawableDialogProject"));
+        _fixture.App.TypeTextByAutomationId("ProjectNameTextBox", UniqueProjectName("drawable_dialog_project"));
         _fixture.App.ClickByName("Create");
         Assert.NotNull(_fixture.App.WaitForElementByName("ADD DRAWABLES"));
 
@@ -116,8 +132,17 @@ public class HomeMenuTests : IClassFixture<SharedAppFixture>
         dialog.Close();
     }
 
+    /// <summary>
+    /// Builds a unique but valid project name.
+    /// </summary>
+    /// <remarks>
+    /// Project names are limited to 50 characters and to lowercase letters, digits and
+    /// underscores, because the name becomes the dlcName inside the generated .meta and .ymt. A
+    /// full 32-character GUID would push the longer prefixes here past that limit, so only the
+    /// first 8 are used - still ample for uniqueness within a test run.
+    /// </remarks>
     private static string UniqueProjectName(string prefix)
     {
-        return $"{prefix}_{Guid.NewGuid():N}";
+        return $"{prefix}_{Guid.NewGuid():N}"[..Math.Min(prefix.Length + 9, 50)];
     }
 }

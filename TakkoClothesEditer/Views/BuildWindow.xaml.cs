@@ -306,28 +306,8 @@ namespace TakkoClothesEditer.Views
             }
         }
 
-        private string ValidateProjectName()
-        {
-            string result = null;
-
-            if (string.IsNullOrEmpty(ProjectName))
-            {
-                result = "Project name cannot be empty";
-            }
-            else if (ProjectName.Length < 3)
-            {
-                result = "Project name must be at least 3 characters long";
-            }
-            else if (ProjectName.Length > 50)
-            {
-                result = "Project name cannot be longer than 50 characters";
-            }
-            else if (!Regex.IsMatch(ProjectName, @"^[a-z0-9_]+$"))
-            {
-                result = "Project name can only contain lowercase letters, numbers, and underscores";
-            }
-
-            return result;
-        }
+        // Shared with the create/open dialog so the two cannot drift apart again - a name accepted
+        // when the project was created has to still be buildable an hour later.
+        private string ValidateProjectName() => ProjectNameValidator.Validate(ProjectName);
     }
 }
