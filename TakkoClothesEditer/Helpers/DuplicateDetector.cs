@@ -12,6 +12,16 @@ public static class DuplicateDetector
 {
     private static readonly Dictionary<string, List<GDrawable>> _drawableDuplicateGroups = new();
 
+    /// <summary>
+    /// Guards <see cref="_drawableDuplicateGroups"/> and <see cref="Version"/>.
+    /// </summary>
+    /// <remarks>
+    /// Previously the index was only ever touched from the dispatcher, so it got away with no
+    /// synchronisation. Registration can now complete on a background thread once a drawable
+    /// finishes loading, so every read and write has to be guarded.
+    /// </remarks>
+    private static readonly object _gate = new();
+
     public static string ComputeDrawableHash(GDrawable drawable)
     {
         if (drawable == null || drawable.IsReserved || drawable.IsEncrypted)
@@ -25,13 +35,12 @@ public static class DuplicateDetector
             var fileInfo = new FileInfo(drawable.FullFilePath);
             var fileSize = fileInfo.Length;
 
-            int attempts = 0;
-            while (drawable.IsLoading && attempts < 50)
-            {
-                Task.Delay(100).Wait();
-                attempts++;
-            }
-
+            // Deliberately does not wait for Details to finish loading. This used to spin on
+            // Task.Delay(100).Wait() for up to five seconds per drawable, and its main caller
+            // registers every drawable in a project from inside a Dispatcher callback - so
+            // opening a project with unloaded drawables froze the UI for seconds at a time.
+            // Callers are responsible for only hashing loaded drawables; RegisterDrawable defers
+            // until DetailsLoaded completes rather than blocking.
             var hashComponents = new List<string>
             {
                 fileSize.ToString(),
@@ -76,12 +85,12 @@ public static class DuplicateDetector
         if (string.IsNullOrEmpty(hash))
             return null;
 
-        if (_drawableDuplicateGroups.TryGetValue(hash, out var existingGroup))
+        lock (_gate)
         {
-            return existingGroup;
+            return _drawableDuplicateGroups.TryGetValue(hash, out var existingGroup)
+                ? existingGroup
+                : null;
         }
-
-        return null;
     }
 
     public static Dictionary<GDrawable, List<GDrawable>> CheckDrawableDuplicatesBatch(IEnumerable<GDrawable> drawables)
@@ -106,26 +115,80 @@ public static class DuplicateDetector
         return result;
     }
 
+    /// <summary>
+    /// How long a deferred registration waits for a drawable's details before giving up.
+    /// </summary>
+    private static readonly TimeSpan DetailsLoadTimeout = TimeSpan.FromMinutes(2);
+
     public static void RegisterDrawable(GDrawable drawable)
     {
         if (drawable == null || drawable.IsReserved)
             return;
 
+        if (drawable.IsLoading)
+        {
+            // The hash includes per-LOD polygon counts, so registering now would index the
+            // drawable under a hash it will never produce again once loading completes, and it
+            // would silently stop matching its own duplicates. Defer instead of blocking the
+            // caller, which is usually the UI thread.
+            _ = RegisterWhenLoadedAsync(drawable, Version);
+            return;
+        }
+
+        RegisterLoadedDrawable(drawable);
+    }
+
+    private static async Task RegisterWhenLoadedAsync(GDrawable drawable, long registeredAtVersion)
+    {
+        try
+        {
+            await drawable.DetailsLoaded.WaitAsync(DetailsLoadTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            ErrorLogHelper.LogError($"Timed out waiting for '{drawable.Name}' to load; it was not added to the duplicate index.", null);
+            return;
+        }
+        catch (Exception ex)
+        {
+            ErrorLogHelper.LogError($"Could not register '{drawable.Name}' for duplicate detection: {ex.Message}", ex);
+            return;
+        }
+
+        // The project may have been closed or replaced while we waited; Clear() bumps Version.
+        if (Version != registeredAtVersion)
+        {
+            return;
+        }
+
+        RegisterLoadedDrawable(drawable);
+    }
+
+    private static void RegisterLoadedDrawable(GDrawable drawable)
+    {
+        // Hashing touches the file system, so it stays outside the lock.
         var hash = ComputeDrawableHash(drawable);
         if (string.IsNullOrEmpty(hash))
             return;
 
-        if (!_drawableDuplicateGroups.TryGetValue(hash, out List<GDrawable> value))
+        GDrawable[] affected = [];
+
+        lock (_gate)
         {
-            value = [];
-            _drawableDuplicateGroups[hash] = value;
+            if (!_drawableDuplicateGroups.TryGetValue(hash, out List<GDrawable> value))
+            {
+                value = [];
+                _drawableDuplicateGroups[hash] = value;
+            }
+
+            if (!value.Contains(drawable))
+            {
+                value.Add(drawable);
+                affected = [.. value];
+            }
         }
 
-        if (!value.Contains(drawable))
-        {
-            value.Add(drawable);
-            UpdateDrawableDuplicateInfo(hash);
-        }
+        ApplyDuplicateInfo(hash, affected);
     }
 
     public static void UnregisterDrawable(GDrawable drawable)
@@ -137,31 +200,42 @@ public static class DuplicateDetector
         if (string.IsNullOrEmpty(hash))
             return;
 
-        if (_drawableDuplicateGroups.TryGetValue(hash, out var group))
+        GDrawable[] affected = [];
+
+        lock (_gate)
         {
-            group.Remove(drawable);
-            
-            if (group.Count == 0)
+            if (_drawableDuplicateGroups.TryGetValue(hash, out var group))
             {
-                _drawableDuplicateGroups.Remove(hash);
-            }
-            else
-            {
-                UpdateDrawableDuplicateInfo(hash);
+                group.Remove(drawable);
+
+                if (group.Count == 0)
+                {
+                    _drawableDuplicateGroups.Remove(hash);
+                }
+                else
+                {
+                    affected = [.. group];
+                }
             }
         }
+
+        ApplyDuplicateInfo(hash, affected);
 
         drawable.DuplicateInfo.DuplicateGroupId = null;
         drawable.DuplicateInfo.DuplicateCount = 0;
     }
 
-
-    private static void UpdateDrawableDuplicateInfo(string hash)
+    /// <summary>
+    /// Publishes duplicate-group membership onto the drawables themselves.
+    /// </summary>
+    /// <remarks>
+    /// Deliberately called outside <see cref="_gate"/>. Assigning to DuplicateInfo raises
+    /// PropertyChanged, and WPF marshals cross-thread notifications to the dispatcher
+    /// synchronously - so doing this while holding the lock would deadlock as soon as a deferred
+    /// registration completed on a background thread while the UI thread was waiting to enter it.
+    /// </remarks>
+    private static void ApplyDuplicateInfo(string hash, GDrawable[] group)
     {
-        if (!_drawableDuplicateGroups.TryGetValue(hash, out var group))
-            return;
-
-        var count = group.Count;
         foreach (var drawable in group)
         {
             if (drawable.DuplicateInfo.DuplicateGroupId != hash)
@@ -169,7 +243,7 @@ public static class DuplicateDetector
                 drawable.DuplicateInfo.DuplicateGroupId = hash;
             }
 
-            drawable.DuplicateInfo.DuplicateCount = count;
+            drawable.DuplicateInfo.DuplicateCount = group.Length;
         }
     }
 
@@ -178,20 +252,34 @@ public static class DuplicateDetector
         if (string.IsNullOrEmpty(hash))
             return null;
 
-        return _drawableDuplicateGroups.TryGetValue(hash, out var group) ? group : null;
+        lock (_gate)
+        {
+            return _drawableDuplicateGroups.TryGetValue(hash, out var group) ? group : null;
+        }
     }
 
-    public static long Version { get; private set; }
+    private static long _version;
+
+    public static long Version
+    {
+        get { lock (_gate) { return _version; } }
+    }
 
     public static void Clear()
     {
-        _drawableDuplicateGroups.Clear();
-        Version++;
+        lock (_gate)
+        {
+            _drawableDuplicateGroups.Clear();
+            _version++;
+        }
     }
 
     public static int GetDuplicateGroupCount()
     {
-        return _drawableDuplicateGroups.Count(kvp => kvp.Value.Count > 1);
+        lock (_gate)
+        {
+            return _drawableDuplicateGroups.Count(kvp => kvp.Value.Count > 1);
+        }
     }
 
 

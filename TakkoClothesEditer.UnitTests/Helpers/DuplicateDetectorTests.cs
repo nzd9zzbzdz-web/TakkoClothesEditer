@@ -6,6 +6,7 @@ using static TakkoClothesEditer.Enums;
 
 namespace TakkoClothesEditer.UnitTests.Helpers;
 
+[Collection(DuplicateDetectorCollection.Name)]
 public class DuplicateDetectorTests : IDisposable
 {
     public DuplicateDetectorTests()
