@@ -1,0 +1,188 @@
+﻿<UserControl x:Class="TakkoClothesEditer.Controls.DrawableOptionsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:c="clr-namespace:TakkoClothesEditer.Controls"
+             xmlns:converters="clr-namespace:TakkoClothesEditer.Converters"
+             mc:Ignorable="d"
+             x:Name="PanelRoot">
+
+    <UserControl.Resources>
+        <converters:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+
+        <!-- Declared locally rather than promoted to Themes/Shared.xaml. App.ChangeTheme clears
+             and rebuilds the application-wide dictionary at runtime, so a StaticResource lookup
+             against it has a window in which it is empty. Keeping it here is zero-coupling. -->
+        <Style TargetType="TextBlock" x:Key="SectionTitle">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush900}" />
+            <Setter Property="Margin" Value="0,0,0,12" />
+        </Style>
+    </UserControl.Resources>
+
+    <!-- DataContext comes from the Drawable dependency property, so every binding below stays a
+         plain property path and this panel does not care whether it is showing the single
+         selection or the first of a multi-selection.
+
+         RelativeSource rather than ElementName: an ElementName reference to this control's own
+         x:Name from a child would be self-referential here, and ElementName resolution from
+         inside a Style trigger is unreliable across namescope boundaries. -->
+    <StackPanel DataContext="{Binding Drawable, RelativeSource={RelativeSource AncestorType=UserControl}}">
+
+        <TextBlock Text="Drawable Options" Style="{StaticResource SectionTitle}" />
+
+        <c:ModernLabelComboBox Label="Audio"
+                              Tag="Audio"
+                              SelectedItem="{Binding Audio, Mode=TwoWay}"
+                              ItemsSource="{Binding AvailableAudioList}"
+                              IsUpdated="OnChildUpdated"
+                              Margin="0,0,0,12" />
+
+        <c:ModernLabelComboBox Visibility="{Binding IsProp, Converter={StaticResource BooleanToVisibilityConverter}}"
+                              Label="RenderFlag"
+                              Tag="RenderFlag"
+                              SelectedItem="{Binding RenderFlag}"
+                              ItemsSource="{Binding AvailableRenderFlagList}"
+                              IsUpdated="OnChildUpdated"
+                              Margin="0,0,0,12" />
+
+        <c:ModernLabelCheckBox Visibility="{Binding IsComponent, Converter={StaticResource BooleanToVisibilityConverter}}"
+                              Tag="HasSkin"
+                              Label="Has Skin"
+                              IsChecked="{Binding HasSkin}"
+                              IsUpdated="OnChildUpdated"
+                              Margin="0,0,0,12" />
+
+        <c:ModernLabelComboBox IsMultiSelect="True"
+                              Label="Flags"
+                              Tag="SelectedFlags"
+                              Text="{Binding FlagsText}"
+                              SelectedItems="{Binding SelectedFlags, Mode=TwoWay}"
+                              ItemsSourceSelectable="{Binding AvailableFlags}"
+                              IsUpdated="OnChildUpdated"
+                              Margin="0,0,0,16" />
+
+        <StackPanel Margin="0,0,0,16">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsComponent}" Value="True" />
+                                <Condition Binding="{Binding TypeNumeric}" Value="1" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Visible" />
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+
+            <c:ModernLabelCheckBox Tag="HidesHair"
+                                  Label="Hides Hair"
+                                  IsChecked="{Binding HidesHair}"
+                                  IsUpdated="OnChildUpdated" />
+        </StackPanel>
+
+        <StackPanel Margin="0,0,0,16">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsProp}" Value="True" />
+                                <Condition Binding="{Binding TypeNumeric}" Value="0" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Visible" />
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+
+            <c:ModernLabelCheckBox x:Name="EnableHairScale"
+                                  Tag="EnableHairScale"
+                                  Label="Enable Hair scale"
+                                  IsChecked="{Binding EnableHairScale}"
+                                  IsUpdated="OnChildUpdated"
+                                  Margin="0,0,0,8" />
+            <c:ModernLabelNumericUpDown IsEnabled="{Binding ElementName=EnableHairScale, Path=IsChecked}"
+                                       Tag="HairScaleValue"
+                                       Label="Hair scale"
+                                       Value="{Binding HairScaleValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                       Increment="0.05"
+                                       Maximum="1.0"
+                                       Minimum="0.0"
+                                       IsUpdated="OnChildUpdated" />
+        </StackPanel>
+
+        <StackPanel Margin="0,0,0,16">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding TypeNumeric}" Value="6">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+
+            <c:ModernLabelCheckBox x:Name="EnableHighHeels"
+                                  Tag="EnableHighHeels"
+                                  Label="Enable High heels"
+                                  IsChecked="{Binding EnableHighHeels}"
+                                  IsUpdated="OnChildUpdated"
+                                  Margin="0,0,0,8" />
+            <c:ModernLabelNumericUpDown IsEnabled="{Binding ElementName=EnableHighHeels, Path=IsChecked}"
+                                       Tag="HighHeelsValue"
+                                       Label="High heels amount"
+                                       Value="{Binding HighHeelsValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                       Increment="0.1"
+                                       Maximum="3.0"
+                                       Minimum="0.0"
+                                       IsUpdated="OnChildUpdated" />
+        </StackPanel>
+
+        <Border Height="1"
+                Background="{DynamicResource Brush300}"
+                Margin="0,8,0,16"
+                SnapsToDevicePixels="True" />
+
+        <TextBlock Text="Preview Options" Style="{StaticResource SectionTitle}" />
+
+        <!-- IsPreviewEnabled lives on the AddonManager, not on the drawable, so it is reached
+             through the panel's own dependency property. Bound by RelativeSource: an ElementName
+             reference from inside a Style trigger resolves to UnsetValue when it fails, which is
+             never equal to False, so this hint would silently vanish forever rather than error. -->
+        <TextBlock Text="Run 3D Preview to enable options"
+                   HorizontalAlignment="Center"
+                   FontSize="11"
+                   Foreground="{DynamicResource Brush500}"
+                   Margin="0,0,0,8">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsPreviewEnabled, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <c:ModernLabelCheckBox Tag="EnableKeepPreview"
+                              Label="Keep preview"
+                              IsChecked="{Binding EnableKeepPreview}"
+                              IsUpdated="OnChildUpdated"
+                              IsEnabled="{Binding IsPreviewEnabled, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+
+        <Border Height="1"
+                Background="{DynamicResource Brush300}"
+                Margin="0,16,0,16"
+                SnapsToDevicePixels="True" />
+    </StackPanel>
+</UserControl>
