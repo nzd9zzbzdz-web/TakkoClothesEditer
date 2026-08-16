@@ -46,6 +46,10 @@
                 <MenuItem Header="_Logs" Tag="Logs" Click="LogsOpen_Click" />
                 <MenuItem Header="_Duplicate Inspector" Tag="DuplicateInspector" Click="DuplicateInspector_Click" />
             </MenuItem>
+            <MenuItem Header="_Help" Tag="Help">
+                <MenuItem Header="_Glossary" Tag="Glossary" Click="Glossary_Click"
+                          ToolTip="What drawables, components, props and the other terms actually mean" />
+            </MenuItem>
 
             <MenuItem Header="" IsEnabled="False">
                 <MenuItem.Template>

@@ -183,6 +183,9 @@ public sealed class FlaUiTestApplication : IDisposable
     /// Opens a top-level menu, preferring ExpandCollapse over Invoke, and waits for its popup to
     /// actually materialise before returning.
     /// </summary>
+    /// <summary>Opens a top-level menu. Exposed so tests can reach menus other than Project.</summary>
+    public void OpenMenuForTests(string name) => OpenMenu(name);
+
     private void OpenMenu(string name, int timeoutSeconds = 10)
     {
         var menu = WaitForElementByName(name, timeoutSeconds);
@@ -329,7 +332,17 @@ public sealed class FlaUiTestApplication : IDisposable
             .SelectMany(w => w.ModalWindows)
             .ToArray();
 
-        return [.. topLevel, .. modals];
+        // A non-modal window with an Owner - the glossary, for instance - is neither top-level
+        // nor modal as far as UI Automation is concerned; it appears as a child of its owner.
+        // Without this such a window is invisible to every lookup in this class.
+        // FindAllChildren returns AutomationElement, never Window, so these have to be converted
+        // rather than filtered by type - OfType<Window>() silently yields nothing.
+        var owned = topLevel
+            .SelectMany(w => w.FindAllChildren(cf => cf.ByControlType(ControlType.Window)))
+            .Select(element => element.AsWindow())
+            .ToArray();
+
+        return [.. topLevel, .. modals, .. owned];
     }
 
     private static FlaUiWindow WaitForMainWindow(FlaUI.Core.Application app, UIA3Automation automation)

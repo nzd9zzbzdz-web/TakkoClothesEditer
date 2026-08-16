@@ -662,6 +662,29 @@ namespace TakkoClothesEditer
             inspector.ShowDialog();
         }
 
+        private GlossaryWindow _glossaryWindow;
+
+        /// <summary>
+        /// Opens the glossary, or brings the existing one forward.
+        /// </summary>
+        /// <remarks>
+        /// Shown non-modally and reused rather than opened as a dialog: it is a reference to keep
+        /// beside the main window while working, and blocking the application you are trying to
+        /// understand would defeat the point.
+        /// </remarks>
+        private void Glossary_Click(object sender, RoutedEventArgs e)
+        {
+            if (_glossaryWindow is { IsLoaded: true })
+            {
+                _glossaryWindow.Activate();
+                return;
+            }
+
+            _glossaryWindow = new GlossaryWindow { Owner = this };
+            _glossaryWindow.Closed += (_, _) => _glossaryWindow = null;
+            _glossaryWindow.Show();
+        }
+
         private static void TempFoldersCleanup()
         {
             // At the start of app we can remove temp folders from previous session.
