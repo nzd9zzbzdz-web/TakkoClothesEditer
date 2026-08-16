@@ -346,7 +346,16 @@ namespace TakkoClothesEditer.Views
                 await Task.Run(() => BuildResource(buildHelper)); // moved out of ui thread, so users don't think tool stopped responding
 
                 timer.Stop();
-                CustomMessageBox.Show($"Build done, elapsed time: {timer.Elapsed}", "Build done", CustomMessageBoxButtons.OpenFolder, BuildPath);
+
+                WriteInstallInstructions();
+
+                var installSummary = InstallInstructions.GetSummary(_resourceType, ProjectName);
+                var message =
+                    $"Build done, elapsed time: {timer.Elapsed}\n\n" +
+                    $"{installSummary}\n\n" +
+                    $"Full instructions are saved as {InstallInstructions.FileName} in the build folder.";
+
+                CustomMessageBox.Show(message, "Build done", CustomMessageBoxButtons.OpenFolder, BuildPath);
                 LogHelper.Log($"Build done, elapsed time: {timer.Elapsed}");
             }
             catch (Exception ex)
@@ -365,6 +374,33 @@ namespace TakkoClothesEditer.Views
 
                 IsBuilding = false;
                 Close();
+            }
+        }
+
+        /// <summary>
+        /// Drops the install instructions into the build output.
+        /// </summary>
+        /// <remarks>
+        /// The dialog that shows the same steps is transient, and people come back to a build
+        /// folder days later. Failing to write it must never fail the build - the resource itself
+        /// is already complete by this point.
+        /// </remarks>
+        private void WriteInstallInstructions()
+        {
+            try
+            {
+                var text = InstallInstructions.GetFullText(
+                    _resourceType,
+                    ProjectName,
+                    SplitAddons,
+                    MainWindow.AddonManager?.Addons?.Count ?? 1);
+
+                Directory.CreateDirectory(BuildPath);
+                File.WriteAllText(Path.Combine(BuildPath, InstallInstructions.FileName), text);
+            }
+            catch (Exception ex)
+            {
+                LogHelper.Log($"Could not write {InstallInstructions.FileName}: {ex.Message}", LogType.Warning);
             }
         }
 
