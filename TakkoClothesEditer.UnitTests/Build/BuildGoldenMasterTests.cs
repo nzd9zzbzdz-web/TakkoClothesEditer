@@ -204,11 +204,38 @@ public class BuildGoldenMasterTests
     /// Builds a fixed, representative project and returns a stable text manifest of the output:
     /// one line per file, sorted, with a truncated SHA-256 and the byte count.
     /// </summary>
+    [Theory]
+    [InlineData(BuildResourceType.FiveM, "fivem-split")]
+    [InlineData(BuildResourceType.AltV, "altv-split")]
+    public async Task SplitAddonBuild_MatchesGoldenMaster(BuildResourceType target, string baselineName)
+    {
+        // "Build addons as separate resources" is a distinct top-level branch in every builder,
+        // and nothing covered it. It is also the branch that reassigns _buildPath between addons,
+        // which is exactly the mutable state a stateless-builder refactor would be moving.
+        // Singleplayer is excluded because it does not support splitting.
+        using var temp = new TestTempDirectory();
+        var actual = await BuildFixtureProjectAsync(temp, "goldenmaster", "build-1", target, splitAddons: true);
+
+        if (Environment.GetEnvironmentVariable("GRZY_GOLDEN_MASTER_UPDATE") == "1")
+        {
+            var sourcePath = BaselineSourcePath(baselineName);
+            Directory.CreateDirectory(Path.GetDirectoryName(sourcePath)!);
+            await File.WriteAllTextAsync(sourcePath, actual);
+            Assert.Fail($"Golden master re-baselined at {sourcePath}. Review the diff, then re-run without GRZY_GOLDEN_MASTER_UPDATE.");
+        }
+
+        var baselinePath = BaselineOutputPath(baselineName);
+        Assert.True(File.Exists(baselinePath), $"Missing golden-master baseline at {baselinePath}. Run with GRZY_GOLDEN_MASTER_UPDATE=1 to create it.");
+
+        Assert.Equal(Normalize(await File.ReadAllTextAsync(baselinePath)), Normalize(actual));
+    }
+
     private static async Task<string> BuildFixtureProjectAsync(
         TestTempDirectory temp,
         string projectName,
         string runFolder,
-        BuildResourceType target)
+        BuildResourceType target,
+        bool splitAddons = false)
     {
         var assets = temp.FilePath(runFolder, "assets");
         Directory.CreateDirectory(assets);
@@ -219,30 +246,69 @@ public class BuildGoldenMasterTests
         var addon = new Addon("Addon 1");
 
         // Male torso, no skin, two .ytd texture variants.
-        addon.Drawables.Add(MakeDrawable(assets, SexType.male, isProp: false, type: 3, number: 0, hasSkin: false, ".ytd", ".ytd"));
+        addon.Drawables.Add(MakeDrawable(assets, SexType.male, isProp: false, type: 3, number: 0, hasSkin: false, [".ytd", ".ytd"]));
 
         // Male torso, skin-aware, which switches the naming to _r / _whi.
-        addon.Drawables.Add(MakeDrawable(assets, SexType.male, isProp: false, type: 3, number: 1, hasSkin: true, ".ytd"));
+        addon.Drawables.Add(MakeDrawable(assets, SexType.male, isProp: false, type: 3, number: 1, hasSkin: true, [".ytd"]));
 
         // Female shoes with high heels, which drives creature metadata generation.
-        var heels = MakeDrawable(assets, SexType.female, isProp: false, type: 6, number: 0, hasSkin: false, ".ytd");
+        var heels = MakeDrawable(assets, SexType.female, isProp: false, type: 6, number: 0, hasSkin: false, [".ytd"]);
         heels.EnableHighHeels = true;
         heels.HighHeelsValue = 1.5f;
         addon.Drawables.Add(heels);
 
         // A prop hat with hair scale, exercising the _p naming branch and prop metadata.
-        var hat = MakeDrawable(assets, SexType.male, isProp: true, type: 0, number: 0, hasSkin: false, ".ytd");
+        var hat = MakeDrawable(assets, SexType.male, isProp: true, type: 0, number: 0, hasSkin: false, [".ytd"]);
         hat.EnableHairScale = true;
         hat.HairScaleValue = 0.35f;
         addon.Drawables.Add(hat);
 
         // A grouped drawable carrying a .png source alongside a .ytd one. Groups only affect the
         // FiveM folder layout; the mixed source formats are what separate the three builders.
-        var grouped = MakeDrawable(assets, SexType.female, isProp: false, type: 11, number: 0, hasSkin: false, ".ytd", ".png");
+        var grouped = MakeDrawable(assets, SexType.female, isProp: false, type: 11, number: 0, hasSkin: false, [".ytd", ".png"]);
         grouped.Group = "winter/jackets";
+
+        // Schedule optimization on the .png. Nothing else in the fixture reaches
+        // ImgHelper.Optimize's resize/recompress branch, so without this the entire
+        // texture-optimization path is invisible to the golden master.
+        var optimized = grouped.Textures[1];
+        optimized.IsOptimizedDuringBuild = true;
+        optimized.OptimizeDetails = new GTextureDetails
+        {
+            Width = 32,
+            Height = 32,
+            MipMapCount = ImgHelper.GetCorrectMipMapAmount(32, 32),
+            Compression = "D3DFMT_DXT5"
+        };
         addon.Drawables.Add(grouped);
 
+        // A mask that hides hair, plus a hair drawable. Together these are what make
+        // BuildPedAlternativeVariationsMeta emit anything at all.
+        var mask = MakeDrawable(assets, SexType.male, isProp: false, type: 1, number: 0, hasSkin: false, [".ytd"]);
+        mask.HidesHair = true;
+        addon.Drawables.Add(mask);
+        addon.Drawables.Add(MakeDrawable(assets, SexType.male, isProp: false, type: 2, number: 0, hasSkin: false, [".ytd"]));
+
+        // A drawable with a first-person alternate and cloth physics. Both are emitted as extra
+        // files, and the first-person one additionally drives first_person_alternates_*.meta and
+        // an entry in the fxmanifest.
+        var coat = MakeDrawable(assets, SexType.female, isProp: false, type: 4, number: 0, hasSkin: false, [".ytd"]);
+        coat.FirstPersonPath = WriteSidecar(assets, "coat_firstperson.ydd");
+        coat.ClothPhysicsPath = WriteSidecar(assets, "coat_cloth.yld");
+        addon.Drawables.Add(coat);
+
         manager.Addons.Add(addon);
+
+        if (splitAddons)
+        {
+            // A second addon, so splitting has something to split. Its drawables reuse the same
+            // component slots deliberately: each addon is numbered independently, and the split
+            // build must keep them in separate resources rather than colliding.
+            var second = new Addon("Addon 2");
+            second.Drawables.Add(MakeDrawable(assets, SexType.male, isProp: false, type: 3, number: 0, hasSkin: false, [".ytd"], assetTag: "_a2"));
+            second.Drawables.Add(MakeDrawable(assets, SexType.female, isProp: false, type: 11, number: 0, hasSkin: false, [".ytd"], assetTag: "_a2"));
+            manager.Addons.Add(second);
+        }
 
         // CleanupBuildOutputDirectory only wipes paths ending in "build_output"; honour that.
         var buildPath = temp.FilePath(runFolder, "build_output");
@@ -251,7 +317,7 @@ public class BuildGoldenMasterTests
         BuildResourceHelper.BuildTimestampProvider = () => FixedBuildTimestamp;
         try
         {
-            var helper = new BuildResourceHelper(projectName, buildPath, new Progress<int>(), target, splitAddons: false);
+            var helper = new BuildResourceHelper(projectName, buildPath, new Progress<int>(), target, splitAddons);
 
             switch (target)
             {
@@ -276,6 +342,15 @@ public class BuildGoldenMasterTests
         return DescribeTree(buildPath);
     }
 
+    /// <summary>
+    /// Builds a drawable with its source files on disk.
+    /// </summary>
+    /// <param name="assetTag">
+    /// Disambiguates the on-disk file names. Two drawables occupying the same (type, gender,
+    /// number) - which is exactly what a split-addon fixture needs, since each addon numbers
+    /// independently - would otherwise be handed the same asset path, and the second write
+    /// collides with the first drawable's background loader still holding the file open.
+    /// </param>
     private static GDrawable MakeDrawable(
         string assetsFolder,
         SexType sex,
@@ -283,15 +358,17 @@ public class BuildGoldenMasterTests
         int type,
         int number,
         bool hasSkin,
-        params string[] textureExtensions)
+        string[] textureExtensions,
+        string assetTag = "")
     {
         var typeName = EnumHelper.GetName(type, isProp);
+        var stem = $"{typeName}_{sex}_{number}{assetTag}";
 
         var textures = new ObservableCollection<GTexture>();
         for (var i = 0; i < textureExtensions.Length; i++)
         {
             var extension = textureExtensions[i];
-            var texturePath = Path.Combine(assetsFolder, $"{typeName}_{sex}_{number}_{i}{extension}");
+            var texturePath = Path.Combine(assetsFolder, $"{stem}_{i}{extension}");
 
             if (extension.Equals(".ytd", StringComparison.OrdinalIgnoreCase))
             {
@@ -305,10 +382,21 @@ public class BuildGoldenMasterTests
             textures.Add(new GTexture(Guid.NewGuid(), texturePath, type, number, i, hasSkin, isProp));
         }
 
-        var drawablePath = Path.Combine(assetsFolder, $"{typeName}_{sex}_{number}.ydd");
+        var drawablePath = Path.Combine(assetsFolder, $"{stem}.ydd");
         File.WriteAllBytes(drawablePath, FixtureBytes($"ydd:{typeName}:{sex}:{number}"));
 
         return new GDrawable(Guid.NewGuid(), drawablePath, sex, isProp, type, number, hasSkin, textures);
+    }
+
+    /// <summary>
+    /// Writes a companion file (first-person alternate, cloth physics) and returns its path.
+    /// These are copied through verbatim, so the contents only need to be deterministic.
+    /// </summary>
+    private static string WriteSidecar(string assetsFolder, string fileName)
+    {
+        var path = Path.Combine(assetsFolder, fileName);
+        File.WriteAllBytes(path, FixtureBytes($"sidecar:{fileName}"));
+        return path;
     }
 
     /// <summary>
